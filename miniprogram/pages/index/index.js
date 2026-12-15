@@ -95,11 +95,45 @@ Page({
       wx.showToast({ title: '生成超时，请重试；若反复出现请反馈控制台报错', icon: 'none' });
     }, 10000);
 
+    const finish = (path) => this.decodeAndGenerate(path, { job, grid, crop, ticket, imagePath });
+
+    // webp 预处理：微信 canvas createImage() 对 webp 解码存在兼容问题
+    //（负责人实测 .webp 在隐藏 canvas 上 onload/onerror 均不触发）。
+    // 先用 wx.compressImage 转成 jpg 再进解码链路；非 webp 直接解码。
+    if (/\.webp(\?|$)/i.test(imagePath)) {
+      console.log('[index] 检测到 webp，先转 jpg：', imagePath);
+      wx.compressImage({
+        src: imagePath,
+        quality: 100, // 质量拉满，颜色量化前的压缩失真最小化
+        success: (r) => {
+          if (ticket !== this.genTicket) return;
+          console.log('[index] webp 转换完成：', r.tempFilePath);
+          finish(r.tempFilePath);
+        },
+        fail: (err) => {
+          if (ticket !== this.genTicket) return;
+          console.error('[index] webp 转换失败，尝试直接解码：', err);
+          finish(imagePath); // 兑底：仍试原路径，解码挂起由超时兑底接住
+        },
+      });
+    } else {
+      finish(imagePath);
+    }
+  },
+
+  /**
+   * 解码 + 生成（原 onGenerate 主体拆出，供 webp 转换后的新路径复用）。
+   * decodePath 可能与 job.pendingImagePath 不同（webp 转 jpg 后的临时文件）。
+   */
+  decodeAndGenerate(decodePath, { job, grid, crop, ticket, imagePath }) {
     // 通过离屏 canvas 拿到 ImageData，全程本地处理，不上传
     const query = wx.createSelectorQuery();
     query.select('#hidden-canvas').fields({ node: true, size: true }).exec((res) => {
       if (ticket !== this.genTicket) return; // 过期回调，丢弃
       const canvas = res[0] && res[0].node;
+      console.log('[index] exec 返回：canvas=', canvas ? 'ok' : 'null',
+        'size=', res[0] ? `${res[0].width}x${res[0].height}` : 'n/a',
+        'path=', decodePath);
       if (!canvas) {
         this.clearGenTimeout();
         console.error('[index] hidden-canvas 查询失败：', JSON.stringify(res[0] || null));
@@ -108,9 +142,11 @@ Page({
         return;
       }
       const img = canvas.createImage();
+      console.log('[index] 开始解码：', decodePath);
       img.onload = () => {
         if (ticket !== this.genTicket) return; // 过期回调（如超时后晚到），丢弃
         this.clearGenTimeout();
+        console.log('[index] 解码完成：', img.width + 'x' + img.height);
         // 缩到安全工作尺寸再取像素，避免大图内存问题（短边 >512 时等比缩小）
         const k = Math.min(1, 512 / Math.min(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * k));
@@ -146,11 +182,11 @@ Page({
       img.onerror = () => {
         if (ticket !== this.genTicket) return; // 过期回调，丢弃
         this.clearGenTimeout();
-        console.error('[index] 图片解码失败：', imagePath);
+        console.error('[index] 图片解码失败：', decodePath);
         this.setData({ generating: false });
         wx.showToast({ title: '图片无法识别，请换一张或重新选择', icon: 'none' });
       };
-      img.src = imagePath;
+      img.src = decodePath;
     });
   },
 
