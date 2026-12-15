@@ -1,18 +1,22 @@
 page {
   background: #111;
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
 .crop-wrap {
   flex: 1;
+  /* flex:1 依赖 page 有确定高度（height:100%），否则坍缩为 0、canvas 尺寸 0×0 */
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  position: relative;
 }
 .crop-canvas {
   width: 100%;
   height: 100%;
+  display: block;
 }
 .toolbar {
   display: flex;

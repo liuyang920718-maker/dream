@@ -85,8 +85,9 @@ Page({
     query.select('#hidden-canvas').fields({ node: true, size: true }).exec((res) => {
       const canvas = res[0] && res[0].node;
       if (!canvas) {
+        console.error('[index] hidden-canvas 查询失败：', JSON.stringify(res[0] || null));
         this.setData({ generating: false });
-        wx.showToast({ title: '画布初始化失败', icon: 'none' });
+        wx.showToast({ title: '画布初始化失败，请重试', icon: 'none' });
         return;
       }
       const img = canvas.createImage();
@@ -120,8 +121,9 @@ Page({
         wx.navigateTo({ url: '/pages/result/result' });
       };
       img.onerror = () => {
+        console.error('[index] 图片解码失败：', imagePath);
         this.setData({ generating: false });
-        wx.showToast({ title: '图片解码失败', icon: 'none' });
+        wx.showToast({ title: '图片无法识别，请换一张或重新选择', icon: 'none' });
       };
       img.src = imagePath;
     });

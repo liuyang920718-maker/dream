@@ -41,9 +41,13 @@
   color: #999;
 }
 .hidden-canvas {
-  position: fixed;
-  left: -9999px;
-  top: -9999px;
+  /* 不用 position:fixed + 负偏移（部分环境/开发者工具中 canvas 2d 节点
+     查询不可靠）；改为高度 0 + 不可见但保留在布局流中，node 查询稳定 */
+  position: absolute;
+  left: 0;
+  bottom: 0;
   width: 512px;
   height: 512px;
+  visibility: hidden;
+  pointer-events: none;
 }
