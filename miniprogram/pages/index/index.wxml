@@ -10,9 +10,11 @@
   <view class="form-row">
     <text class="form-label">底板格数</text>
     <picker range="{{gridOptions}}" range-key="label" value="{{gridIndex}}" bindchange="onGridChange">
-      <view class="picker-value">{{gridOptions[gridIndex].label}}</view>
+      <view class="picker-value">{{gridOptions[gridIndex].label}}（选图后可裁剪）</view>
     </picker>
   </view>
+
+  <view class="form-tip" wx:if="{{imagePath}}">已选图，点上方图片可重新选图并重新裁剪</view>
 
   <button class="btn-primary" type="primary" loading="{{generating}}" bindtap="onGenerate">
     生成图纸

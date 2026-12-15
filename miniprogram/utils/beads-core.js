@@ -35,17 +35,37 @@ const PALETTE_DEMO = [
  * 网格映射：把一张 (width × height) 的图像数据映射为网格。
  * 与已验证原型一致，以【长边】对齐目标格数（保留全图 · 长边为准）：
  * 例：80×40 图选 32 格 → 32×16 格、共 512 颗。
+ * 若传入 crop（裁剪区域 {x, y, width, height}，图像坐标系），则只对裁剪区
+ * 做长边对齐映射（对应原型的裁剪后生成；crop 越界时自动夹紧修正）。
  * 每格在源图对应矩形区域内取 8×8 均匀采样点求均值，
  * 透明区域按白底计入（alpha < 128 视为透明）。
  *
  * @param {object} img { width, height, data: Uint8ClampedArray(RGBA) }
- * @param {object} opts { grid: 目标长边格数, transparentToWhite: 默认 true }
+ * @param {object} opts { grid: 目标长边格数, transparentToWhite: 默认 true,
+ *                       crop: {x, y, width, height} 可选 }
  * @returns {{cols: number, rows: number, cells: Array<{r,g,b}>}}
  */
 function mapToGrid(img, opts) {
   const grid = (opts && opts.grid) || 32;
   const transparentToWhite = !opts || opts.transparentToWhite !== false;
-  const { width, height, data } = img;
+  let { width, height, data } = img;
+  let offsetX = 0;
+  let offsetY = 0;
+  if (opts && opts.crop) {
+    // 裁剪区域夹紧到图像范围内，尺寸至少 1 像素
+    const c = opts.crop;
+    const imgW = img.width;
+    const imgH = img.height;
+    let cw = Math.max(1, Math.round(c.width || imgW));
+    let ch = Math.max(1, Math.round(c.height || imgH));
+    cw = Math.min(cw, imgW);
+    ch = Math.min(ch, imgH);
+    offsetX = Math.max(0, Math.min(imgW - cw, Math.round(c.x || 0)));
+    offsetY = Math.max(0, Math.min(imgH - ch, Math.round(c.y || 0)));
+    // 坐标系平移到裁剪区（不复制像素，采样时加偏移）
+    width = cw;
+    height = ch;
+  }
   const scale = Math.max(width, height) / grid; // 长边对齐格数（与原型一致）
   const cols = Math.max(1, Math.round(width / scale));
   const rows = Math.max(1, Math.round(height / scale));
@@ -62,7 +82,7 @@ function mapToGrid(img, opts) {
         for (let sx = 0; sx < SAMPLE; sx++) {
           const px = Math.min(width - 1, x0 + Math.floor(((sx + 0.5) / SAMPLE) * cw));
           const py = Math.min(height - 1, y0 + Math.floor(((sy + 0.5) / SAMPLE) * ch));
-          const i = (py * width + px) * 4;
+          const i = ((offsetY + py) * img.width + (offsetX + px)) * 4;
           const a = data[i + 3];
           if (a < 128) {
             if (transparentToWhite) { r += 255; g += 255; b += 255; n++; }
@@ -125,7 +145,7 @@ function countBeads(codes, palette) {
 function generateChart(img, palette, opts) {
   const grid = (opts && opts.grid) || 32;
   const pal = palette || PALETTE_DEMO;
-  const g = mapToGrid(img, { grid });
+  const g = mapToGrid(img, { grid, crop: opts && opts.crop });
   const gridCodes = matchPalette(g.cells, pal);
   const { counts, total } = countBeads(gridCodes, pal);
   return {
@@ -134,7 +154,11 @@ function generateChart(img, palette, opts) {
     gridCodes,
     counts,
     total,
-    params: { grid, paletteId: (opts && opts.paletteId) || 'demo16' },
+    params: {
+      grid,
+      paletteId: (opts && opts.paletteId) || 'demo16',
+      crop: opts && opts.crop ? { ...opts.crop } : null,
+    },
   };
 }
 

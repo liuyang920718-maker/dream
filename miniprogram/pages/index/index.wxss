@@ -35,6 +35,11 @@
 .picker-value {
   color: #07c160;
 }
+.form-tip {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #999;
+}
 .hidden-canvas {
   position: fixed;
   left: -9999px;

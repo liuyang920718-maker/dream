@@ -108,6 +108,56 @@ check('竖图总豆数 128', vChart.total === 128, String(vChart.total));
 // 7. 参数记录：生成结果带参数，便于复现
 check('结果记录 grid 参数', first.includes('"grid":32'));
 
+// 8. 裁剪区域（阶段 3.1）：只对裁剪区做长边对齐映射
+// 8.1 全图 crop 等价于不传 crop
+const cropFull = generateChart(rect, PALETTE_DEMO, { grid: 32, crop: { x: 0, y: 0, width: 80, height: 40 } });
+const noCrop = generateChart(rect, PALETTE_DEMO, { grid: 32 });
+check('全图 crop 与不传 crop 等价', JSON.stringify(cropFull.gridCodes) === JSON.stringify(noCrop.gridCodes) && cropFull.total === noCrop.total);
+
+// 8.2 裁左半：40×40 区域选 16 格 → 16×16、256 颗
+const leftImg = { width: 80, height: 40, data: (() => {
+  const d = new Uint8ClampedArray(80 * 40 * 4);
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 80; x++) {
+    const i = (y * 80 + x) * 4;
+    if (x < 40) { d[i] = 194; d[i + 1] = 24; d[i + 2] = 59; } // 莓红 P06
+    else { d[i] = 85; d[i + 1] = 161; d[i + 2] = 74; } // 松绿 P11
+    d[i + 3] = 255;
+  }
+  return d;
+})() };
+const leftChart = generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 0, y: 0, width: 40, height: 40 } });
+check('裁剪左半 40×40 选 16 格 → 16×16', leftChart.cols === 16 && leftChart.rows === 16, `${leftChart.cols}×${leftChart.rows}`);
+check('裁剪左半总豆数 256', leftChart.total === 256, String(leftChart.total));
+check('裁剪区全为莓红 P06', leftChart.gridCodes.every((c) => c === 'P06'), leftChart.counts.map((c) => c.code + ':' + c.count).join(','));
+
+// 8.3 裁剪可复现
+let cropRepro = true;
+const cropFirst = JSON.stringify(generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 0, y: 0, width: 40, height: 40 } }));
+for (let i = 0; i < 5; i++) {
+  if (JSON.stringify(generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 0, y: 0, width: 40, height: 40 } })) !== cropFirst) cropRepro = false;
+}
+check('裁剪同输入 5 次逐格一致', cropRepro);
+
+// 8.4 crop 越界自动夹紧：x 超出图像宽度时夹到右边界，不崩溃
+const clamped = generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 70, y: 0, width: 40, height: 40 } });
+check('crop 越界夹紧后仍生成 16×16', clamped.cols === 16 && clamped.rows === 16, `${clamped.cols}×${clamped.rows}`);
+check('夹紧后裁剪区全为松绿 P11', clamped.gridCodes.every((c) => c === 'P11'));
+
+// 8.5 参数记录包含 crop
+check('结果记录 crop 参数', JSON.stringify(leftChart.params).includes('"crop"'));
+
+// 9. 非正方形裁区（PR #3 审查建议固化）：40×20 裁区选 16 格 → 16×8、128 颗
+const wideCrop = generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 0, y: 0, width: 40, height: 20 } });
+check('非正方形裁区 40×20 选 16 格 → 16×8', wideCrop.cols === 16 && wideCrop.rows === 8, `${wideCrop.cols}×${wideCrop.rows}`);
+check('非正方形裁区总豆数 128', wideCrop.total === 128, String(wideCrop.total));
+check('非正方形裁区全为莓红 P06', wideCrop.gridCodes.every((c) => c === 'P06'));
+
+// 10. crop 尺寸超界夹紧（PR #3 审查建议固化）：width 999 超图像宽 80，夹紧后不崩溃、结果正确
+const oversizeCrop = generateChart(leftImg, PALETTE_DEMO, { grid: 16, crop: { x: 0, y: 0, width: 999, height: 999 } });
+check('crop 尺寸超界夹紧后仍生成 16×8', oversizeCrop.cols === 16 && oversizeCrop.rows === 8, `${oversizeCrop.cols}×${oversizeCrop.rows}`);
+check('crop 超界夹紧后总豆数 128', oversizeCrop.total === 128, String(oversizeCrop.total));
+check('crop 超界夹紧后左半为莓红右半为松绿', oversizeCrop.counts.length === 2 && oversizeCrop.counts.some((c) => c.code === 'P06') && oversizeCrop.counts.some((c) => c.code === 'P11'), oversizeCrop.counts.map((c) => c.code + ':' + c.count).join(','));
+
 if (failed > 0) {
   console.error(`\n${failed} test(s) failed`);
   process.exit(1);

@@ -1,0 +1,16 @@
+<view class="crop-wrap">
+  <canvas type="2d" id="crop-canvas" class="crop-canvas"
+    bindtouchstart="onTouchStart" catchtouchmove="onTouchMove" bindtouchend="onTouchEnd"
+    bindtouchcancel="onTouchEnd"></canvas>
+</view>
+
+<view class="toolbar">
+  <button class="tool-btn" bindtap="onZoomOut">缩小</button>
+  <button class="tool-btn" bindtap="onReset">重置</button>
+  <button class="tool-btn" bindtap="onZoomIn">放大</button>
+</view>
+
+<view class="footer">
+  <button bindtap="onKeepFull">保留全图</button>
+  <button class="btn-primary" type="primary" bindtap="onConfirm">确认裁剪并生成</button>
+</view>

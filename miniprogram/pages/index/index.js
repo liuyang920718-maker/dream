@@ -6,6 +6,19 @@ const GRID_OPTIONS = [
   { label: '48 格', value: 48 },
 ];
 
+/**
+ * 裁剪页回传的 crop 是原图坐标系；生成前把图缩到安全尺寸后
+ * 需把 crop 同步换算到缩后坐标系（x/y/w/h 乘同一比例，再取整）。
+ */
+function scaleCrop(crop, k) {
+  return {
+    x: Math.round(crop.x * k),
+    y: Math.round(crop.y * k),
+    width: Math.round(crop.width * k),
+    height: Math.round(crop.height * k),
+  };
+}
+
 Page({
   data: {
     gridOptions: GRID_OPTIONS,
@@ -26,23 +39,28 @@ Page({
           wx.showToast({ title: '图片需小于 10MB', icon: 'none' });
           return;
         }
-        this.setData({ imagePath: file.tempFilePath, imgInfo: null });
-        this.loadImageData(file.tempFilePath);
+        // 选图后先进入裁剪页取景，crop 确认后再生成
+        getApp().globalData.job = getApp().globalData.job || {};
+        getApp().globalData.job.pendingImagePath = file.tempFilePath;
+        getApp().globalData.job.crop = null;
+        wx.navigateTo({
+          url: `/pages/crop/crop?grid=${GRID_OPTIONS[this.data.gridIndex].value}`,
+        });
       },
     });
   },
 
-  loadImageData(path) {
-    wx.getImageInfo({
-      src: path,
-      success: (info) => {
-        this.setData({ imgInfo: info });
-      },
-      fail: () => {
-        wx.showToast({ title: '无法读取图片', icon: 'none' });
-        this.setData({ imagePath: '', imgInfo: null });
-      },
-    });
+  /** 裁剪页回传后触发：带 crop 生成 */
+  confirmCrop() {
+    this.onGenerate();
+  },
+
+  /** 从裁剪流程同步预览图（返回首页时显示所选题图） */
+  onShow() {
+    const job = getApp().globalData.job || {};
+    if (job.pendingImagePath && job.pendingImagePath !== this.data.imagePath) {
+      this.setData({ imagePath: job.pendingImagePath });
+    }
   },
 
   onGridChange(e) {
@@ -50,13 +68,16 @@ Page({
   },
 
   onGenerate() {
-    const { imagePath, imgInfo, gridIndex, generating } = this.data;
+    const { gridIndex, generating } = this.data;
     if (generating) return;
-    if (!imagePath || !imgInfo) {
+    const job = getApp().globalData.job || {};
+    const imagePath = job.pendingImagePath;
+    if (!imagePath) {
       wx.showToast({ title: '请先选择一张图片', icon: 'none' });
       return;
     }
     const grid = GRID_OPTIONS[gridIndex].value;
+    const crop = job.crop || null;
     this.setData({ generating: true });
 
     // 通过离屏 canvas 拿到 ImageData，全程本地处理，不上传
@@ -92,9 +113,9 @@ Page({
         const chart = generateChart(
           { width: w, height: h, data: imageData.data },
           PALETTE_DEMO,
-          { grid }
+          { grid, crop: crop ? scaleCrop(crop, w / img.width) : null }
         );
-        getApp().globalData.job = { chart, sourcePath: imagePath };
+        job.sourcePath = imagePath;
         this.setData({ generating: false });
         wx.navigateTo({ url: '/pages/result/result' });
       };
