@@ -1,0 +1,23 @@
+<view class="card">
+  <view class="title">拼豆图纸生成器</view>
+  <view class="subtitle">上传图片，本地生成拼豆图纸（图片不上传云端）</view>
+
+  <view class="preview-box" bindtap="onChooseImage">
+    <image wx:if="{{imagePath}}" src="{{imagePath}}" mode="aspectFit" class="preview-img" />
+    <view wx:else class="preview-placeholder">点这里选择图片</view>
+  </view>
+
+  <view class="form-row">
+    <text class="form-label">底板格数</text>
+    <picker range="{{gridOptions}}" range-key="label" value="{{gridIndex}}" bindchange="onGridChange">
+      <view class="picker-value">{{gridOptions[gridIndex].label}}</view>
+    </picker>
+  </view>
+
+  <button class="btn-primary" type="primary" loading="{{generating}}" bindtap="onGenerate">
+    生成图纸
+  </button>
+</view>
+
+<!-- 离屏取像素用隐藏 canvas -->
+<canvas type="2d" id="hidden-canvas" class="hidden-canvas"></canvas>

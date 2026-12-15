@@ -1,0 +1,24 @@
+<view class="card" wx:if="{{chart}}">
+  <view class="summary">
+    <text>{{cols}} × {{rows}} 格 · 共 {{chart.total}} 颗</text>
+    <text class="hint">屏幕颜色仅供参考，以实物色卡为准</text>
+  </view>
+
+  <view class="canvas-wrap">
+    <canvas type="2d" id="grid-canvas" class="grid-canvas" style="width: {{canvasW}}px; height: {{canvasH}}px;"></canvas>
+  </view>
+
+  <view class="actions">
+    <button class="btn-primary" type="primary" bindtap="onSaveImage">保存图纸</button>
+    <button bindtap="onRegenerate">调整并重新生成</button>
+  </view>
+</view>
+
+<view class="card" wx:if="{{chart}}">
+  <view class="list-title">备豆清单（共 {{chart.counts.length}} 色）</view>
+  <view class="bead-row" wx:for="{{chart.counts}}" wx:key="code">
+    <view class="swatch" style="background: rgb({{item.r}},{{item.g}},{{item.b}});"></view>
+    <text class="bead-code">{{item.code}} {{item.name}}</text>
+    <text class="bead-count">{{item.count}} 颗</text>
+  </view>
+</view>

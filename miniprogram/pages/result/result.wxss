@@ -1,0 +1,51 @@
+.summary {
+  display: flex;
+  flex-direction: column;
+}
+.hint {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #b00;
+}
+.canvas-wrap {
+  margin-top: 24rpx;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+.grid-canvas {
+  background: #fff;
+  border: 1rpx solid #eee;
+}
+.actions {
+  margin-top: 24rpx;
+  display: flex;
+  gap: 16rpx;
+}
+.actions button {
+  flex: 1;
+  margin: 0;
+}
+.list-title {
+  font-weight: 600;
+  margin-bottom: 16rpx;
+}
+.bead-row {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #f2f2f2;
+}
+.swatch {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid #ddd;
+  margin-right: 16rpx;
+}
+.bead-code {
+  flex: 1;
+}
+.bead-count {
+  color: #07c160;
+}

@@ -1,0 +1,16 @@
+{
+  "miniprogramRoot": "miniprogram/",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "bead-chart",
+  "libVersion": "3.7.12",
+  "packNpmManually": false,
+  "packNpmRelationList": [],
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  }
+}
