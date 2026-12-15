@@ -3,17 +3,27 @@
 基于已验证的浏览器原型（`beads.html` / `bead-studio.html`）迁移的微信小程序工程。
 首版范围：**纯算法、不收费、不接 AI、不上云**——图片全部在本机处理。
 
+## 裁剪交互（阶段 3，miniprogram/pages/crop/）
+
+- 选图后先进入裁剪页：拖动取景（单指拖动）、双指缩放、按钮缩放/重置/保留全图；
+- 快甩兼容：只在裁剪画布内 `catchtouchmove`，页面按钮保留原生 tap，避免原型验证过的「快甩后首次点击无响应」问题；
+- 确认后回传图像坐标系的 crop {x, y, width, height}，首页换算到缩图坐标系后调用 `generateChart`；
+- 无 crop 时行为与裁剪功能加入前完全一致（「保留全图」按钮即恢复全图）。
+
 ## 目录结构
 
 ```
 miniprogram/
   app.js / app.json / app.wxss / sitemap.json   小程序全局配置
   pages/index/       选图 + 参数（底板格数 16/32/48）
+  pages/crop/        裁剪取景：拖动/缩放 + 快甩兼容
   pages/result/      图纸网格（canvas 渲染）+ 备豆清单 + 保存
   utils/beads-core.js 核心算法（纯函数，可独立测试）
 tests/
-  beads-core.test.js  算法可复现性测试（Node 运行，17 项断言）
+  beads-core.test.js  算法可复现性 + 裁剪用例（Node 运行，27 项断言）
 project.config.json   微信开发者工具项目配置
+docs/
+  DEVTOOLS-GUIDE.md   阶段 2 联调指南（面向负责人）
 ```
 
 ## 算法说明（miniprogram/utils/beads-core.js）
@@ -26,7 +36,7 @@ project.config.json   微信开发者工具项目配置
 ## 运行测试
 
 ```bash
-node tests/beads-core.test.js   # 输出 ALL PASS 即通过
+node tests/beads-core.test.js   # 输出 ALL PASS 即通过（27 项断言）
 ```
 
 ## 在微信开发者工具中打开
@@ -49,7 +59,6 @@ node tests/beads-core.test.js   # 输出 ALL PASS 即通过
 
 ## 待办（下一阶段）
 
-- 真机验收：开发者工具 + 微信扫码预览。
+- 真机验收：开发者工具 + 微信扫码预览（含裁剪手势手感，阶段 3.3）。
 - 色卡实体化：负责人确认品牌后替换 `PALETTE_DEMO`。
-- 裁剪交互：原型中的拖动取景尚未迁移（先支持全图，下阶段补）。
 - 提审前：在小程序后台配置《用户隐私保护指引》（含相册写入用途），否则真机首次保存会报 privacy 未授权。

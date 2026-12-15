@@ -10,7 +10,7 @@
   <view class="form-row">
     <text class="form-label">底板格数</text>
     <picker range="{{gridOptions}}" range-key="label" value="{{gridIndex}}" bindchange="onGridChange">
-      <view class="picker-value">{{gridOptions[gridIndex].label}}</view>
+      <view class="picker-value">{{gridOptions[gridIndex].label}}（选图后可裁剪）</view>
     </picker>
   </view>
 

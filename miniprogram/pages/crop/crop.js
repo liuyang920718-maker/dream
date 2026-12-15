@@ -1,0 +1,271 @@
+/**
+ * 裁剪页（阶段 3.2）：迁移原型的拖动取景 + 缩放。
+ *
+ * 设计要点（与原型已验证的行为一致）：
+ * - 蒙层开窗方式：canvas 绘制半透明遮罩 + 矩形取景框，图片可拖动。
+ * - 取景框固定居中（宽高比 1:1 与底板格数对应）；拖动图片改变可视区域。
+ * - 快甩兼容（原型验证过的问题）：拖动手势仅在画布区域内 preventDefault /
+ *   catch touchmove，生成按钮保留原生 tap，避免快甩后首次点击无响应。
+ * - 输出：图像坐标系下的 crop {x, y, width, height}，传回首页参与生成。
+ */
+
+const CROP_WINDOW_RATIO = 1; // 取景框宽高比（正方形，对齐底板）
+
+Page({
+  data: {
+    imagePath: '',
+    grid: 32,
+    scale: 1,
+    minScale: 1,
+    // 图片显示参数（画布坐标系，逻辑像素）
+    drawW: 0,
+    drawH: 0,
+    offsetX: 0,
+    offsetY: 0,
+    windowSize: 0,
+    baseDrawW: 0,
+    baseDrawH: 0,
+  },
+
+  onLoad(query) {
+    const app = getApp();
+    const job = app.globalData.job || {};
+    const imagePath = job.pendingImagePath || query.imagePath || '';
+    const grid = Number(query.grid) || 32;
+    if (!imagePath) {
+      wx.showToast({ title: '缺少图片', icon: 'none' });
+      setTimeout(() => wx.navigateBack(), 600);
+      return;
+    }
+    this.setData({ imagePath, grid });
+    wx.nextTick(() => this.initImage(imagePath));
+  },
+
+  onReady() {
+    this.initCanvas();
+  },
+
+  initCanvas() {
+    const query = wx.createSelectorQuery();
+    query.select('#crop-canvas').fields({ node: true, size: true }).exec((res) => {
+      if (!res[0] || !res[0].node) return;
+      const item = res[0];
+      this.canvas = item.node;
+      this.canvasW = item.width;
+      this.canvasH = item.height;
+      const dpr = wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : 2;
+      this.canvas.width = this.canvasW * dpr;
+      this.canvas.height = this.canvasH * dpr;
+      this.ctx = this.canvas.getContext('2d');
+      this.ctx.scale(dpr, dpr);
+      if (this.imgEl) this.render();
+    });
+  },
+
+  initImage(path) {
+    const img = this.canvas ? this.canvas.createImage() : null;
+    if (!img) {
+      // canvas 未就绪时延迟重试
+      setTimeout(() => this.initImage(path), 100);
+      return;
+    }
+    img.onload = () => {
+      this.imgEl = img;
+      this.layout();
+    };
+    img.onerror = () => {
+      wx.showToast({ title: '图片解码失败', icon: 'none' });
+      setTimeout(() => wx.navigateBack(), 600);
+    };
+    img.src = path;
+  },
+
+  /** 计算基础布局：图片适配画布、取景框尺寸、初始居中 */
+  layout() {
+    const img = this.imgEl;
+    if (!img || !this.canvasW) return;
+    const availW = this.canvasW - 32;
+    const availH = this.canvasH - 32;
+    const fit = Math.min(availW / img.width, availH / img.height);
+    const baseDrawW = Math.round(img.width * fit);
+    const baseDrawH = Math.round(img.height * fit);
+    // 取景框：边长为可用区域的短边（正方形）
+    const windowSize = Math.floor(Math.min(availW, availH));
+    const minScale = Math.max(
+      1,
+      windowSize / Math.min(baseDrawW, baseDrawH)
+    );
+    this.setData({
+      baseDrawW,
+      baseDrawH,
+      windowSize,
+      minScale,
+      scale: 1,
+      drawW: baseDrawW,
+      drawH: baseDrawH,
+      // 初始居中
+      offsetX: (this.canvasW - baseDrawW) / 2,
+      offsetY: (this.canvasH - baseDrawH) / 2,
+    }, () => this.render());
+  },
+
+  /** 渲染：图片 + 半透明遮罩 + 取景框 */
+  render() {
+    if (!this.ctx || !this.imgEl) return;
+    const { drawW, drawH, offsetX, offsetY, windowSize } = this.data;
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.canvasW, this.canvasH);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.imgEl, offsetX, offsetY, drawW, drawH);
+
+    // 取景框（居中）
+    const wx0 = (this.canvasW - windowSize) / 2;
+    const wy0 = (this.canvasH - windowSize) / 2;
+    this.winX = wx0;
+    this.winY = wy0;
+
+    // 遮罩：四片半透明黑
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, this.canvasW, wy0);
+    ctx.fillRect(0, wy0 + windowSize, this.canvasW, this.canvasH - wy0 - windowSize);
+    ctx.fillRect(0, wy0, wx0, windowSize);
+    ctx.fillRect(wx0 + windowSize, wy0, this.canvasW - wx0 - windowSize, windowSize);
+
+    // 取景框描边
+    ctx.strokeStyle = '#07c160';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(wx0 + 1, wy0 + 1, windowSize - 2, windowSize - 2);
+  },
+
+  /** 夹紧偏移，保证取景框始终完整覆盖图片 */
+  clampOffset(offsetX, offsetY) {
+    const { drawW, drawH, windowSize } = this.data;
+    const wx0 = this.winX;
+    const wy0 = this.winY;
+    // 图片必须覆盖取景框
+    const minX = wx0 + windowSize - drawW; // 图片右边缘 ≥ 框右边缘
+    const maxX = wx0; // 图片左边缘 ≤ 框左边缘
+    const minY = wy0 + windowSize - drawH;
+    const maxY = wy0;
+    return {
+      offsetX: Math.min(maxX, Math.max(minX, offsetX)),
+      offsetY: Math.min(maxY, Math.max(minY, offsetY)),
+    };
+  },
+
+  // —— 手势处理：仅在画布内 catch，避免影响页面按钮（快甩兼容）——
+
+  onTouchStart(e) {
+    if (e.touches.length === 1) {
+      this.dragging = true;
+      this.lastX = e.touches[0].x || e.touches[0].clientX;
+      this.lastY = e.touches[0].y || e.touches[0].clientY;
+    } else if (e.touches.length === 2) {
+      this.dragging = false;
+      this.pinchStartDist = this.touchDist(e.touches);
+      this.pinchStartScale = this.data.scale;
+    }
+  },
+
+  // catch:touchmove —— 只阻止画布区域的默认行为，不影响按钮 tap
+  onTouchMove(e) {
+    if (e.touches.length === 1 && this.dragging) {
+      const x = e.touches[0].x || e.touches[0].clientX;
+      const y = e.touches[0].y || e.touches[0].clientY;
+      const dx = x - this.lastX;
+      const dy = y - this.lastY;
+      this.lastX = x;
+      this.lastY = y;
+      const { offsetX, offsetY } = this.clampOffset(this.data.offsetX + dx, this.data.offsetY + dy);
+      this.setData({ offsetX, offsetY });
+      this.render();
+    } else if (e.touches.length === 2 && this.pinchStartDist) {
+      const dist = this.touchDist(e.touches);
+      const scale = Math.min(4, Math.max(this.data.minScale, this.pinchStartScale * dist / this.pinchStartDist));
+      this.applyScale(scale);
+    }
+  },
+
+  onTouchEnd() {
+    this.dragging = false;
+    this.pinchStartDist = 0;
+  },
+
+  touchDist(touches) {
+    const dx = (touches[0].x || touches[0].clientX) - (touches[1].x || touches[1].clientX);
+    const dy = (touches[0].y || touches[0].clientY) - (touches[1].y || touches[1].clientY);
+    return Math.sqrt(dx * dx + dy * dy);
+  },
+
+  /** 以取景框中心为锚点缩放 */
+  applyScale(scale) {
+    const { baseDrawW, baseDrawH, windowSize } = this.data;
+    const drawW = Math.round(baseDrawW * scale);
+    const drawH = Math.round(baseDrawH * scale);
+    const anchorX = this.winX + windowSize / 2;
+    const anchorY = this.winY + windowSize / 2;
+    const k = drawW / this.data.drawW;
+    const offsetX = anchorX - (anchorX - this.data.offsetX) * k;
+    const offsetY = anchorY - (anchorY - this.data.offsetY) * k;
+    const clamped = this.clampOffsetWithSize(offsetX, offsetY, drawW, drawH);
+    this.setData({ scale, drawW, drawH, ...clamped });
+    this.render();
+  },
+
+  clampOffsetWithSize(offsetX, offsetY, drawW, drawH) {
+    const { windowSize } = this.data;
+    const wx0 = this.winX;
+    const wy0 = this.winY;
+    const minX = wx0 + windowSize - drawW;
+    const maxX = wx0;
+    const minY = wy0 + windowSize - drawH;
+    const maxY = wy0;
+    return {
+      offsetX: Math.min(maxX, Math.max(minX, offsetX)),
+      offsetY: Math.min(maxY, Math.max(minY, offsetY)),
+    };
+  },
+
+  onZoomIn() {
+    this.applyScale(Math.min(4, this.data.scale * 1.25));
+  },
+
+  onZoomOut() {
+    this.applyScale(Math.max(this.data.minScale, this.data.scale / 1.25));
+  },
+
+  onReset() {
+    this.layout();
+  },
+
+  /** 计算 crop（图像坐标系）并回传首页生成 */
+  onConfirm() {
+    const { drawW, drawH, offsetX, offsetY, windowSize } = this.data;
+    const img = this.imgEl;
+    if (!img) return;
+    const wx0 = this.winX;
+    const wy0 = this.winY;
+    // 画布坐标 → 图片坐标（等比）
+    const px = (wx0 - offsetX) / drawW * img.width;
+    const py = (wy0 - offsetY) / drawH * img.height;
+    const pw = windowSize / drawW * img.width;
+    const ph = windowSize / drawH * img.height;
+    const app = getApp();
+    app.globalData.job = app.globalData.job || {};
+    app.globalData.job.crop = {
+      x: Math.round(px),
+      y: Math.round(py),
+      width: Math.round(pw),
+      height: Math.round(ph),
+    };
+    const pages = getCurrentPages();
+    const indexPage = pages[pages.length - 2];
+    wx.navigateBack({
+      success: () => {
+        if (indexPage && indexPage.confirmCrop) {
+          indexPage.confirmCrop();
+        }
+      },
+    });
+  },
+});
