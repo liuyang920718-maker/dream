@@ -80,11 +80,28 @@ Page({
     const crop = job.crop || null;
     this.setData({ generating: true });
 
+    // 代次守卫：每次生成递增；超时后晚到的回调（onload/onerror/exec）
+    // 凭 ticket 比对识别自己已过期，不再写 chart / 跳结果页 / 复位按钮
+    this.genTicket = (this.genTicket || 0) + 1;
+    const ticket = this.genTicket;
+
+    // 超时兑底：覆盖全链路（exec 回调不触发、解码挂起、像素读取卡死）。
+    // 注意不在 exec 入口清理定时器——否则解码挂起时超时已被清掉、按钮永久转圈
+    this.clearGenTimeout();
+    this.genTimeout = setTimeout(() => {
+      if (ticket !== this.genTicket) return; // 已被后续生成取代
+      console.error('[index] 生成超时：解码/像素读取回调未在 10s 内完成', imagePath);
+      this.setData({ generating: false });
+      wx.showToast({ title: '生成超时，请重试；若反复出现请反馈控制台报错', icon: 'none' });
+    }, 10000);
+
     // 通过离屏 canvas 拿到 ImageData，全程本地处理，不上传
     const query = wx.createSelectorQuery();
     query.select('#hidden-canvas').fields({ node: true, size: true }).exec((res) => {
+      if (ticket !== this.genTicket) return; // 过期回调，丢弃
       const canvas = res[0] && res[0].node;
       if (!canvas) {
+        this.clearGenTimeout();
         console.error('[index] hidden-canvas 查询失败：', JSON.stringify(res[0] || null));
         this.setData({ generating: false });
         wx.showToast({ title: '画布初始化失败，请重试', icon: 'none' });
@@ -92,6 +109,8 @@ Page({
       }
       const img = canvas.createImage();
       img.onload = () => {
+        if (ticket !== this.genTicket) return; // 过期回调（如超时后晚到），丢弃
+        this.clearGenTimeout();
         // 缩到安全工作尺寸再取像素，避免大图内存问题（短边 >512 时等比缩小）
         const k = Math.min(1, 512 / Math.min(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * k));
@@ -107,6 +126,8 @@ Page({
         try {
           imageData = ctx.getImageData(0, 0, w, h);
         } catch (err) {
+          this.clearGenTimeout();
+          console.error('[index] 读取像素失败：', err);
           this.setData({ generating: false });
           wx.showToast({ title: '读取像素失败', icon: 'none' });
           return;
@@ -116,16 +137,28 @@ Page({
           PALETTE_DEMO,
           { grid, crop: crop ? scaleCrop(crop, w / img.width) : null }
         );
+        // 写入生成结果：result 页 onLoad 读 job.chart（此前缺失，结果页拿不到数据）
+        job.chart = chart;
         job.sourcePath = imagePath;
         this.setData({ generating: false });
         wx.navigateTo({ url: '/pages/result/result' });
       };
       img.onerror = () => {
+        if (ticket !== this.genTicket) return; // 过期回调，丢弃
+        this.clearGenTimeout();
         console.error('[index] 图片解码失败：', imagePath);
         this.setData({ generating: false });
         wx.showToast({ title: '图片无法识别，请换一张或重新选择', icon: 'none' });
       };
       img.src = imagePath;
     });
+  },
+
+  /** 清除生成超时定时器（成功/失败路径均需调用，避免误触发兜底提示） */
+  clearGenTimeout() {
+    if (this.genTimeout) {
+      clearTimeout(this.genTimeout);
+      this.genTimeout = null;
+    }
   },
 });
