@@ -46,7 +46,7 @@ function synthTransparentImage() {
   return { width: w, height: h, data };
 }
 
-// 1. 网格映射：尺寸与数量
+// 1. 网格映射：尺寸与数量（长边对齐：与已验证原型一致）
 const img = synthImage();
 const g32 = mapToGrid(img, { grid: 32 });
 check('32格映射为 32×32', g32.cols === 32 && g32.rows === 32, `${g32.cols}×${g32.rows}`);
@@ -88,16 +88,22 @@ const tGreen = tChart.counts.find((c) => c.code === 'P11');
 check('透明区按雪白 P01 计 128 颗', tWhite && tWhite.count === 128, tWhite ? String(tWhite.count) : 'missing');
 check('不透明松绿 P11 计 128 颗', tGreen && tGreen.count === 128, tGreen ? String(tGreen.count) : 'missing');
 
-// 6. 非正方形：宽 80 高 40，短边 40 → 32 格时 64×32
+// 6. 非正方形（长边对齐，与原型一致）：80×40 图选 32 格 → 32×16、512 颗
 const rect = { width: 80, height: 40, data: (() => {
   const d = new Uint8ClampedArray(80 * 40 * 4);
   for (let i = 0; i < d.length; i += 4) { d[i] = 85; d[i + 1] = 161; d[i + 2] = 74; d[i + 3] = 255; }
   return d;
 })() };
 const rChart = generateChart(rect, PALETTE_DEMO, { grid: 32 });
-check('80×40 图映射为 64×32', rChart.cols === 64 && rChart.rows === 32, `${rChart.cols}×${rChart.rows}`);
-check('非正方形总豆数 2048', rChart.total === 2048, String(rChart.total));
+check('80×40 图选 32 格映射为 32×16（长边对齐）', rChart.cols === 32 && rChart.rows === 16, `${rChart.cols}×${rChart.rows}`);
+check('80×40 图选 32 格总豆数 512', rChart.total === 512, String(rChart.total));
 check('非正方形全为 P11', rChart.gridCodes.every((c) => c === 'P11'));
+
+// 6b. 竖图：40×80 图选 16 格 → 8×16
+const rectV = { width: 40, height: 80, data: rect.data };
+const vChart = generateChart(rectV, PALETTE_DEMO, { grid: 16 });
+check('40×80 竖图选 16 格映射为 8×16', vChart.cols === 8 && vChart.rows === 16, `${vChart.cols}×${vChart.rows}`);
+check('竖图总豆数 128', vChart.total === 128, String(vChart.total));
 
 // 7. 参数记录：生成结果带参数，便于复现
 check('结果记录 grid 参数', first.includes('"grid":32'));

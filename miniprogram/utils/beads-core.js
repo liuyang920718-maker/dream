@@ -7,7 +7,11 @@
  *  - 无外部依赖，浏览器小程序 / Node 测试环境通用
  */
 
-/** 固定 16 色演示色卡（与浏览器原型一致，色号为演示用，尚未对应实体品牌） */
+/**
+ * 固定 16 色演示色卡。
+ * 注意：与浏览器原型同为 16 色演示卡，但具体色值不同（演示用途）；
+ * 阶段 4 将统一替换为实体品牌色卡，色号尚未对应实物。
+ */
 const PALETTE_DEMO = [
   { code: 'P01', name: '雪白', r: 248, g: 248, b: 248 },
   { code: 'P02', name: '奶油', r: 255, g: 244, b: 194 },
@@ -28,19 +32,21 @@ const PALETTE_DEMO = [
 ];
 
 /**
- * 网格映射：把一张 (width × height) 的图像数据按目标格数映射为网格。
- * 每格在源图对应矩形区域内取 8×8 均匀采样点求均值（与原型一致），
+ * 网格映射：把一张 (width × height) 的图像数据映射为网格。
+ * 与已验证原型一致，以【长边】对齐目标格数（保留全图 · 长边为准）：
+ * 例：80×40 图选 32 格 → 32×16 格、共 512 颗。
+ * 每格在源图对应矩形区域内取 8×8 均匀采样点求均值，
  * 透明区域按白底计入（alpha < 128 视为透明）。
  *
  * @param {object} img { width, height, data: Uint8ClampedArray(RGBA) }
- * @param {object} opts { grid: 目标短边格数, transparentToWhite: 默认 true }
+ * @param {object} opts { grid: 目标长边格数, transparentToWhite: 默认 true }
  * @returns {{cols: number, rows: number, cells: Array<{r,g,b}>}}
  */
 function mapToGrid(img, opts) {
   const grid = (opts && opts.grid) || 32;
   const transparentToWhite = !opts || opts.transparentToWhite !== false;
   const { width, height, data } = img;
-  const scale = Math.min(width, height) / grid;
+  const scale = Math.max(width, height) / grid; // 长边对齐格数（与原型一致）
   const cols = Math.max(1, Math.round(width / scale));
   const rows = Math.max(1, Math.round(height / scale));
   const SAMPLE = 8;

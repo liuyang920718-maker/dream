@@ -17,8 +17,13 @@ Page({
     }
     const chart = job.chart;
     this.setData({ chart, rows: chart.rows, cols: chart.cols });
-    // 延迟到渲染后绘制网格
-    setTimeout(() => this.drawGrid(chart), 100);
+  },
+
+  // 等页面（含 canvas）初次渲染完成后绘图，替代固定延时等待
+  onReady() {
+    if (this.data.chart) {
+      wx.nextTick(() => this.drawGrid(this.data.chart));
+    }
   },
 
   drawGrid(chart) {
@@ -98,15 +103,36 @@ Page({
           wx.saveImageToPhotosAlbum({
             filePath: r.tempFilePath,
             success: () => wx.showToast({ title: '已保存到相册', icon: 'success' }),
-            fail: (err) => {
-              // 用户拒绝相册权限时不当作错误刷屏
-              if (err && /auth/.test(String(err.errMsg || ''))) return;
-              wx.showToast({ title: '保存失败', icon: 'none' });
-            },
+            fail: (err) => this.handleSaveFail(err),
           });
         },
         fail: () => wx.showToast({ title: '导出图片失败', icon: 'none' }),
       });
     });
+  },
+
+  /** 相册写入失败处理：权限被拒时引导重授权，其余情况提示错误 */
+  handleSaveFail(err) {
+    const msg = String((err && err.errMsg) || '');
+    if (/auth|deny/i.test(msg)) {
+      wx.showModal({
+        title: '需要相册权限',
+        content: '保存图纸需要相册写入权限，请在设置中开启「保存到相册」。',
+        confirmText: '去设置',
+        cancelText: '暂不',
+        success: (r) => {
+          if (r.confirm) {
+            wx.openSetting({});
+          }
+        },
+      });
+      return;
+    }
+    if (/privacy/i.test(msg)) {
+      // 隐私指引未配置（提审前需在小程序后台配置《用户隐私保护指引》）
+      wx.showToast({ title: '保存需同意隐私授权', icon: 'none' });
+      return;
+    }
+    wx.showToast({ title: '保存失败', icon: 'none' });
   },
 });

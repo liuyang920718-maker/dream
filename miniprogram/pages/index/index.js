@@ -78,6 +78,8 @@ Page({
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, w, h);
+        // 近邻取样缩放（imageSmoothingEnabled=false），与原型的缩图方式一致
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, 0, 0, w, h);
         let imageData;
         try {
