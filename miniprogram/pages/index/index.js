@@ -80,9 +80,18 @@ Page({
     const crop = job.crop || null;
     this.setData({ generating: true });
 
+    // 超时兑底：回调链任一环节未触发时，10 秒后复位按钮并提示，避免永久转圈
+    this.clearGenTimeout();
+    this.genTimeout = setTimeout(() => {
+      console.error('[index] 生成超时：解码/像素读取回调未在 10s 内完成', imagePath);
+      this.setData({ generating: false });
+      wx.showToast({ title: '生成超时，请重试；若反复出现请反馈控制台报错', icon: 'none' });
+    }, 10000);
+
     // 通过离屏 canvas 拿到 ImageData，全程本地处理，不上传
     const query = wx.createSelectorQuery();
     query.select('#hidden-canvas').fields({ node: true, size: true }).exec((res) => {
+      this.clearGenTimeout();
       const canvas = res[0] && res[0].node;
       if (!canvas) {
         console.error('[index] hidden-canvas 查询失败：', JSON.stringify(res[0] || null));
@@ -92,6 +101,7 @@ Page({
       }
       const img = canvas.createImage();
       img.onload = () => {
+        this.clearGenTimeout();
         // 缩到安全工作尺寸再取像素，避免大图内存问题（短边 >512 时等比缩小）
         const k = Math.min(1, 512 / Math.min(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * k));
@@ -107,6 +117,7 @@ Page({
         try {
           imageData = ctx.getImageData(0, 0, w, h);
         } catch (err) {
+          console.error('[index] 读取像素失败：', err);
           this.setData({ generating: false });
           wx.showToast({ title: '读取像素失败', icon: 'none' });
           return;
@@ -116,16 +127,27 @@ Page({
           PALETTE_DEMO,
           { grid, crop: crop ? scaleCrop(crop, w / img.width) : null }
         );
+        // 写入生成结果：result 页 onLoad 读 job.chart（此前缺失，结果页拿不到数据）
+        job.chart = chart;
         job.sourcePath = imagePath;
         this.setData({ generating: false });
         wx.navigateTo({ url: '/pages/result/result' });
       };
       img.onerror = () => {
+        this.clearGenTimeout();
         console.error('[index] 图片解码失败：', imagePath);
         this.setData({ generating: false });
         wx.showToast({ title: '图片无法识别，请换一张或重新选择', icon: 'none' });
       };
       img.src = imagePath;
     });
+  },
+
+  /** 清除生成超时定时器（成功/失败路径均需调用，避免误触发兜底提示） */
+  clearGenTimeout() {
+    if (this.genTimeout) {
+      clearTimeout(this.genTimeout);
+      this.genTimeout = null;
+    }
   },
 });
