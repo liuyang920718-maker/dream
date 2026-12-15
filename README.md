@@ -24,6 +24,9 @@ tests/
 project.config.json   微信开发者工具项目配置
 docs/
   DEVTOOLS-GUIDE.md   阶段 2 联调指南（面向负责人）
+  palette-schema.md   阶段 4 实体色卡数据格式与替换步骤
+data/
+  palette-demo16.json 演示色卡（阶段 4 替换为实体品牌色卡）
 ```
 
 ## 算法说明（miniprogram/utils/beads-core.js）
