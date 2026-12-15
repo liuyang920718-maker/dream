@@ -38,18 +38,35 @@ Page({
       return;
     }
     this.setData({ imagePath, grid });
+    this.imageReady = false;
     wx.nextTick(() => this.initImage(imagePath));
   },
 
   onReady() {
-    this.initCanvas();
+    this.initCanvas(0);
   },
 
-  initCanvas() {
+  /**
+   * 初始化画布：查询节点 + 尺寸。失败或尺寸为 0 时重试（最多 RETRY 次），
+   * 重试穷尽后向用户报错并返回首页，不再静默卡在黑屏。
+   */
+  initCanvas(retry) {
+    const RETRY = 5;
+    const attempt = retry || 0;
     const query = wx.createSelectorQuery();
     query.select('#crop-canvas').fields({ node: true, size: true }).exec((res) => {
-      if (!res[0] || !res[0].node) return;
       const item = res[0];
+      const ok = item && item.node && item.width > 0 && item.height > 0;
+      if (!ok) {
+        if (attempt < RETRY) {
+          setTimeout(() => this.initCanvas(attempt + 1), 100);
+        } else {
+          console.error('[crop] canvas 初始化失败：', JSON.stringify(res[0] || null));
+          wx.showToast({ title: '裁剪画布初始化失败，请重试', icon: 'none' });
+          setTimeout(() => wx.navigateBack(), 1200);
+        }
+        return;
+      }
       this.canvas = item.node;
       this.canvasW = item.width;
       this.canvasH = item.height;
@@ -59,23 +76,45 @@ Page({
       this.ctx = this.canvas.getContext('2d');
       this.ctx.scale(dpr, dpr);
       if (this.imgEl) this.render();
+      // 画布就绪后若图片已解码完成，立即布局（两路就绪可能乱序）
+      if (this.imgEl && !this.imageReady) {
+        this.imageReady = true;
+        this.layout();
+      }
     });
   },
 
+  /**
+   * 解码图片：canvas 未就绪时有限次重试（不再无限循环）；
+   * 重试穷尽、解码失败均有用户提示。
+   */
   initImage(path) {
-    const img = this.canvas ? this.canvas.createImage() : null;
-    if (!img) {
-      // canvas 未就绪时延迟重试
-      setTimeout(() => this.initImage(path), 100);
+    const RETRY = 5;
+    this.imageRetries = (this.imageRetries || 0);
+    if (!this.canvas) {
+      if (this.imageRetries < RETRY) {
+        this.imageRetries++;
+        setTimeout(() => this.initImage(path), 150);
+      } else {
+        console.error('[crop] 画布未就绪，图片初始化放弃');
+        wx.showToast({ title: '裁剪画布初始化失败，请重试', icon: 'none' });
+        setTimeout(() => wx.navigateBack(), 1200);
+      }
       return;
     }
+    const img = this.canvas.createImage();
     img.onload = () => {
       this.imgEl = img;
-      this.layout();
+      // canvas 与图片两路就绪可能乱序：谁后到谁触发布局
+      if (this.ctx && !this.imageReady) {
+        this.imageReady = true;
+        this.layout();
+      }
     };
     img.onerror = () => {
-      wx.showToast({ title: '图片解码失败', icon: 'none' });
-      setTimeout(() => wx.navigateBack(), 600);
+      console.error('[crop] 图片解码失败：', path);
+      wx.showToast({ title: '图片无法识别，请换一张或重新选择', icon: 'none' });
+      setTimeout(() => wx.navigateBack(), 1200);
     };
     img.src = path;
   },
