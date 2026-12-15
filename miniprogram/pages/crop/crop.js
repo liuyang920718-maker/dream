@@ -100,11 +100,16 @@ Page({
     const s0 = minScale;
     const drawW = Math.round(baseDrawW * s0);
     const drawH = Math.round(baseDrawH * s0);
+    // 先统一计算取景框窗口坐标（框固定居中，与 render() 中公式一致），
+    // 再夹紧——避免首次 layout 时 winX/winY 未赋值导致夹紧输出 NaN
+    this.winX = (this.canvasW - windowSize) / 2;
+    this.winY = (this.canvasH - windowSize) / 2;
     const offset = this.clampOffsetWithSize(
       (this.canvasW - drawW) / 2,
       (this.canvasH - drawH) / 2,
       drawW,
-      drawH
+      drawH,
+      windowSize
     );
     this.setData({
       baseDrawW,
@@ -221,13 +226,14 @@ Page({
     this.render();
   },
 
-  clampOffsetWithSize(offsetX, offsetY, drawW, drawH) {
-    const { windowSize } = this.data;
+  clampOffsetWithSize(offsetX, offsetY, drawW, drawH, windowSize) {
+    // windowSize 由调用方传入（layout 在 setData 前使用局部新值，避免读到旧值）
+    const ws = windowSize != null ? windowSize : this.data.windowSize;
     const wx0 = this.winX;
     const wy0 = this.winY;
-    const minX = wx0 + windowSize - drawW;
+    const minX = wx0 + ws - drawW;
     const maxX = wx0;
-    const minY = wy0 + windowSize - drawH;
+    const minY = wy0 + ws - drawH;
     const maxY = wy0;
     return {
       offsetX: Math.min(maxX, Math.max(minX, offsetX)),
@@ -257,13 +263,11 @@ Page({
     app.globalData.job.crop = null;
     const pages = getCurrentPages();
     const indexPage = pages[pages.length - 2];
+    // 先同步触发生成，再返回（与注释及 onConfirm 一致）
     if (indexPage && indexPage.confirmCrop) {
-      // 先同步触发生成，再返回（避免 navigateBack 动画时序问题）
-      wx.navigateBack();
       indexPage.confirmCrop();
-    } else {
-      wx.navigateBack();
     }
+    wx.navigateBack();
   },
 
   /** 计算 crop（图像坐标系）并回传首页生成 */
@@ -288,12 +292,11 @@ Page({
     };
     const pages = getCurrentPages();
     const indexPage = pages[pages.length - 2];
+    // 先同步触发生成，再返回（onGenerate 内 navigateTo 在图片解码后才发生，
+    // 顺序上 confirmCrop 先于 navigateBack）
     if (indexPage && indexPage.confirmCrop) {
-      // 先同步触发生成，再返回（避免 navigateBack 动画后才回调的时序问题）
-      wx.navigateBack();
       indexPage.confirmCrop();
-    } else {
-      wx.navigateBack();
     }
+    wx.navigateBack();
   },
 });
