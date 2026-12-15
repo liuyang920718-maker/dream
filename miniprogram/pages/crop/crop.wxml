@@ -11,6 +11,6 @@
 </view>
 
 <view class="footer">
-  <button bindtap="onReset">保留全图</button>
+  <button bindtap="onKeepFull">保留全图</button>
   <button class="btn-primary" type="primary" bindtap="onConfirm">确认裁剪并生成</button>
 </view>

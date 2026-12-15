@@ -55,6 +55,14 @@ Page({
     this.onGenerate();
   },
 
+  /** 从裁剪流程同步预览图（返回首页时显示所选题图） */
+  onShow() {
+    const job = getApp().globalData.job || {};
+    if (job.pendingImagePath && job.pendingImagePath !== this.data.imagePath) {
+      this.setData({ imagePath: job.pendingImagePath });
+    }
+  },
+
   onGridChange(e) {
     this.setData({ gridIndex: Number(e.detail.value) });
   },

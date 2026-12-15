@@ -14,6 +14,8 @@
     </picker>
   </view>
 
+  <view class="form-tip" wx:if="{{imagePath}}">已选图，点上方图片可重新选图并重新裁剪</view>
+
   <button class="btn-primary" type="primary" loading="{{generating}}" bindtap="onGenerate">
     生成图纸
   </button>

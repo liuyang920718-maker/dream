@@ -80,7 +80,7 @@ Page({
     img.src = path;
   },
 
-  /** 计算基础布局：图片适配画布、取景框尺寸、初始居中 */
+  /** 计算基础布局：图片适配画布、取景框尺寸、初始铺满取景框 */
   layout() {
     const img = this.imgEl;
     if (!img || !this.canvasW) return;
@@ -95,17 +95,26 @@ Page({
       1,
       windowSize / Math.min(baseDrawW, baseDrawH)
     );
+    // 初始 scale 取 minScale：保证图片完整覆盖取景框（非正方形图片铺满窗口；
+    // 正方形图片 minScale=1，行为不变）。否则夹紧区间倒置、图片被钉死。
+    const s0 = minScale;
+    const drawW = Math.round(baseDrawW * s0);
+    const drawH = Math.round(baseDrawH * s0);
+    const offset = this.clampOffsetWithSize(
+      (this.canvasW - drawW) / 2,
+      (this.canvasH - drawH) / 2,
+      drawW,
+      drawH
+    );
     this.setData({
       baseDrawW,
       baseDrawH,
       windowSize,
       minScale,
-      scale: 1,
-      drawW: baseDrawW,
-      drawH: baseDrawH,
-      // 初始居中
-      offsetX: (this.canvasW - baseDrawW) / 2,
-      offsetY: (this.canvasH - baseDrawH) / 2,
+      scale: s0,
+      drawW,
+      drawH,
+      ...offset,
     }, () => this.render());
   },
 
@@ -238,6 +247,25 @@ Page({
     this.layout();
   },
 
+  /**
+   * 保留全图：确认后不裁剪（crop 置空，回到长边对齐全图生成），
+   * 与原型「保留全图」语义一致；不是恢复初始居中窗口。
+   */
+  onKeepFull() {
+    const app = getApp();
+    app.globalData.job = app.globalData.job || {};
+    app.globalData.job.crop = null;
+    const pages = getCurrentPages();
+    const indexPage = pages[pages.length - 2];
+    if (indexPage && indexPage.confirmCrop) {
+      // 先同步触发生成，再返回（避免 navigateBack 动画时序问题）
+      wx.navigateBack();
+      indexPage.confirmCrop();
+    } else {
+      wx.navigateBack();
+    }
+  },
+
   /** 计算 crop（图像坐标系）并回传首页生成 */
   onConfirm() {
     const { drawW, drawH, offsetX, offsetY, windowSize } = this.data;
@@ -260,12 +288,12 @@ Page({
     };
     const pages = getCurrentPages();
     const indexPage = pages[pages.length - 2];
-    wx.navigateBack({
-      success: () => {
-        if (indexPage && indexPage.confirmCrop) {
-          indexPage.confirmCrop();
-        }
-      },
-    });
+    if (indexPage && indexPage.confirmCrop) {
+      // 先同步触发生成，再返回（避免 navigateBack 动画后才回调的时序问题）
+      wx.navigateBack();
+      indexPage.confirmCrop();
+    } else {
+      wx.navigateBack();
+    }
   },
 });
